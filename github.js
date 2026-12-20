@@ -64,6 +64,9 @@ function postJsonWithProgress(url, body, token, onProgress) {
 
 export function createClient({ owner, repo, branch = 'main', token }) {
   const base = `/repos/${owner}/${repo}`;
+  // Remember the commit we just made, so the next write does not have to read
+  // the branch back from GitHub, which can lag by a few seconds after a write.
+  let known = null;
 
   return {
     owner,
@@ -96,16 +99,24 @@ export function createClient({ owner, repo, branch = 'main', token }) {
     // Retries once if someone else committed at the same moment.
     async commit({ files, deletes = [], message, onProgress }) {
       let lastError = null;
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
-        const head = await api(`${base}/git/ref/heads/${branch}`, { token });
-        if (!head.ok) {
-          return { ok: false, status: head.status, message: (head.data && head.data.message) || 'Could not read the branch.' };
-        }
-        const headSha = head.data.object.sha;
-        const parent = await api(`${base}/git/commits/${headSha}`, { token });
-        if (!parent.ok) {
-          return { ok: false, status: parent.status, message: 'Could not read the last commit.' };
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+        let headSha;
+        let baseTree;
+        if (attempt === 0 && known) {
+          headSha = known.sha;
+          baseTree = known.tree;
+        } else {
+          const head = await api(`${base}/git/ref/heads/${branch}`, { token });
+          if (!head.ok) {
+            return { ok: false, status: head.status, message: (head.data && head.data.message) || 'Could not read the branch.' };
+          }
+          headSha = head.data.object.sha;
+          const parent = await api(`${base}/git/commits/${headSha}`, { token });
+          if (!parent.ok) {
+            return { ok: false, status: parent.status, message: 'Could not read the last commit.' };
+          }
+          baseTree = parent.data.tree.sha;
         }
         const treeEntries = [];
         for (const file of files) {
@@ -135,7 +146,7 @@ export function createClient({ owner, repo, branch = 'main', token }) {
           treeEntries.push({ path, mode: '100644', type: 'blob', sha: null });
         }
         const tree = await api(`${base}/git/trees`, {
-          method: 'POST', token, body: { base_tree: parent.data.tree.sha, tree: treeEntries },
+          method: 'POST', token, body: { base_tree: baseTree, tree: treeEntries },
         });
         if (!tree.ok) {
           lastError = { ok: false, status: tree.status, message: (tree.data && tree.data.message) || 'Could not build the commit.' };
@@ -154,8 +165,10 @@ export function createClient({ owner, repo, branch = 'main', token }) {
           method: 'PATCH', token, body: { sha: commit.data.sha },
         });
         if (moved.ok) {
+          known = { sha: commit.data.sha, tree: tree.data.sha };
           return { ok: true, sha: commit.data.sha };
         }
+        known = null;
         lastError = { ok: false, status: moved.status, message: (moved.data && moved.data.message) || 'Could not update the branch.' };
         if (moved.status !== 409 && moved.status !== 422 && moved.status < 500) return lastError;
       }
