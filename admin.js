@@ -29,7 +29,8 @@ let client = null;
 let items = [];
 let announced = {};
 
-const siteRoot = window.location.pathname.replace(/admin\/?$/, '');
+// This page is its own site now, at the root of its own address.
+let libraryBase = 'https://blind-tech-hub.github.io/csr-resource-library/';
 
 function setStatus(el, text, kind, link) {
   el.textContent = text;
@@ -85,9 +86,10 @@ function pagesFor(list) {
 }
 
 async function loadConfig() {
-  const res = await fetch(`${siteRoot}config.json`, { cache: 'no-store' });
+  const res = await fetch('config.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('config');
   config = await res.json();
+  if (config.libraryUrl) libraryBase = config.libraryUrl.endsWith('/') ? config.libraryUrl : `${config.libraryUrl}/`;
   client = createClient({ owner: config.owner, repo: config.repo, branch: config.branch || 'main', token: getToken() });
 }
 
