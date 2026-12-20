@@ -138,7 +138,7 @@ export function createClient({ owner, repo, branch = 'main', token }) {
         });
         if (!tree.ok) {
           lastError = { ok: false, status: tree.status, message: (tree.data && tree.data.message) || 'Could not build the commit.' };
-          if (tree.status >= 500) continue;
+          if (tree.status >= 500 || tree.status === 422) continue;
           return lastError;
         }
         const commit = await api(`${base}/git/commits`, {
@@ -146,7 +146,7 @@ export function createClient({ owner, repo, branch = 'main', token }) {
         });
         if (!commit.ok) {
           lastError = { ok: false, status: commit.status, message: (commit.data && commit.data.message) || 'Could not create the commit.' };
-          if (commit.status >= 500) continue;
+          if (commit.status >= 500 || commit.status === 422) continue;
           return lastError;
         }
         const moved = await api(`${base}/git/refs/heads/${branch}`, {
