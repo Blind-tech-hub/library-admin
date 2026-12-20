@@ -100,7 +100,7 @@ export function createClient({ owner, repo, branch = 'main', token }) {
     async commit({ files, deletes = [], message, onProgress }) {
       let lastError = null;
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
         let headSha;
         let baseTree;
         if (attempt === 0 && known) {
