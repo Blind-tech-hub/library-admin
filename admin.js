@@ -64,7 +64,7 @@ function newId() {
 }
 
 function publicHref(item) {
-  return `${siteRoot}item/${encodeURIComponent(item.id)}.html`;
+  return `${libraryBase}item/${encodeURIComponent(item.id)}.html`;
 }
 
 function categoriesOf(list) {
