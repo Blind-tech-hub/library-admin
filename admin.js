@@ -1,7 +1,7 @@
 // Uploader page for the GitHub Pages build. It reads and writes the repo through
 // the GitHub API with the token the person saved in this browser.
-import { createClient, toBase64 } from '../github.js';
-import { renderIndex, renderItem, renderCategory, slugify, fileName, formatSize, formatDate } from '../render.js';
+import { createClient, toBase64 } from './github.js';
+import { renderIndex, renderItem, renderCategory, slugify, fileName, formatSize, formatDate } from './render.js';
 
 const TOKEN_KEY = 'csrLibraryToken';
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
