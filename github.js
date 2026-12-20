@@ -96,7 +96,8 @@ export function createClient({ owner, repo, branch = 'main', token }) {
     // Retries once if someone else committed at the same moment.
     async commit({ files, deletes = [], message, onProgress }) {
       let lastError = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
         const head = await api(`${base}/git/ref/heads/${branch}`, { token });
         if (!head.ok) {
           return { ok: false, status: head.status, message: (head.data && head.data.message) || 'Could not read the branch.' };
