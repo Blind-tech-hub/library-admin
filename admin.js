@@ -29,7 +29,6 @@ let client = null;
 let items = [];
 let announced = {};
 
-// This page is its own site now, at the root of its own address.
 let libraryBase = 'https://blind-tech-hub.github.io/csr-resource-library/';
 
 function setStatus(el, text, kind, link) {
@@ -105,10 +104,19 @@ function forgetToken() {
   try { window.localStorage.removeItem(TOKEN_KEY); return true; } catch { return false; }
 }
 
+let sharedClient = null;
+let sharedToken = '';
+
+// One client for the whole page, so it can remember the commit it just made and
+// does not have to read the branch back from GitHub before the next write.
 function withToken() {
   const token = getToken();
   if (!token) return null;
-  return createClient({ owner: config.owner, repo: config.repo, branch: config.branch || 'main', token });
+  if (!sharedClient || sharedToken !== token) {
+    sharedClient = createClient({ owner: config.owner, repo: config.repo, branch: config.branch || 'main', token });
+    sharedToken = token;
+  }
+  return sharedClient;
 }
 
 async function verifyToken() {
@@ -289,18 +297,8 @@ async function upload() {
   submitButton.disabled = false;
 }
 
-const PENDING_KEY = 'csrPendingDeletes';
-
-function readPending() {
-  try { return JSON.parse(window.localStorage.getItem(PENDING_KEY) || '[]'); } catch { return []; }
-}
-
-function writePending(list) {
-  try { window.localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch {}
-}
-
 async function removeItem(item, button) {
-  const sure = window.confirm(`Delete "${item.title}"?\n\nIt disappears from the library straight away. This cannot be undone.`);
+  const sure = window.confirm(`Delete "${item.title}"?\n\nIt disappears from the library once GitHub rebuilds the pages, in about a minute. This cannot be undone.`);
   if (!sure) {
     listStatus.textContent = 'Nothing was deleted.';
     return;
@@ -318,43 +316,15 @@ async function removeItem(item, button) {
   const deletes = [`item/${item.id}.html`, `files/${item.id}/${fileName(item)}`];
   if (!categoryLeft) deletes.push(`c/${slug}.html`);
 
-  // First commit: take it out of the library. This is the part that matters.
-  const first = await withToken().commit({ message: `Remove ${item.title} from the library`, files });
-  if (!first.ok) {
+  const result = await withToken().commit({ message: `Delete ${item.title}`, files, deletes });
+  if (!result.ok) {
     button.disabled = false;
-    listStatus.textContent = `The library entry could not be removed: ${first.message}. Nothing was changed.`;
+    listStatus.textContent = `The delete did not go through: ${result.message}. Nothing was removed.`;
     return;
   }
+  listStatus.textContent = `Deleted "${item.title}". The public pages rebuild in about a minute.`;
   items = remaining;
   renderRows(items);
-  listStatus.textContent = `"${item.title}" is out of the library. Clearing up the file itself now.`;
-
-  // Second commit: remove the file and its page.
-  const second = await withToken().commit({ message: `Delete the file for ${item.title}`, files: [], deletes });
-  if (second.ok) {
-    listStatus.textContent = `Deleted "${item.title}". The public pages rebuild in about a minute.`;
-    return;
-  }
-  const pending = readPending().filter((entry) => entry.id !== item.id);
-  pending.push({ id: item.id, title: item.title, deletes });
-  writePending(pending);
-  listStatus.textContent = `"${item.title}" is out of the library, but its file is still in the repo. It will be cleared up the next time this page is opened.`;
-}
-
-async function runPendingCleanups() {
-  const pending = readPending();
-  if (!pending.length) return;
-  const still = [];
-  let cleaned = 0;
-  for (const entry of pending) {
-    const res = await withToken().commit({ message: `Clear up the file for ${entry.title}`, files: [], deletes: entry.deletes });
-    if (res.ok) cleaned += 1;
-    else still.push(entry);
-  }
-  writePending(still);
-  if (cleaned) {
-    listStatus.textContent = `Cleared up ${cleaned} file${cleaned === 1 ? '' : 's'} left over from earlier deletes.`;
-  }
 }
 
 $('save-token').addEventListener('click', async () => {
@@ -407,8 +377,5 @@ form.addEventListener('reset', () => {
     return;
   }
   const ok = await verifyToken();
-  if (ok) {
-    await loadList();
-    await runPendingCleanups();
-  }
+  if (ok) await loadList();
 })();
