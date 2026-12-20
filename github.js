@@ -137,13 +137,17 @@ export function createClient({ owner, repo, branch = 'main', token }) {
           method: 'POST', token, body: { base_tree: parent.data.tree.sha, tree: treeEntries },
         });
         if (!tree.ok) {
-          return { ok: false, status: tree.status, message: (tree.data && tree.data.message) || 'Could not build the commit.' };
+          lastError = { ok: false, status: tree.status, message: (tree.data && tree.data.message) || 'Could not build the commit.' };
+          if (tree.status >= 500) continue;
+          return lastError;
         }
         const commit = await api(`${base}/git/commits`, {
           method: 'POST', token, body: { message, tree: tree.data.sha, parents: [headSha] },
         });
         if (!commit.ok) {
-          return { ok: false, status: commit.status, message: (commit.data && commit.data.message) || 'Could not create the commit.' };
+          lastError = { ok: false, status: commit.status, message: (commit.data && commit.data.message) || 'Could not create the commit.' };
+          if (commit.status >= 500) continue;
+          return lastError;
         }
         const moved = await api(`${base}/git/refs/heads/${branch}`, {
           method: 'PATCH', token, body: { sha: commit.data.sha },
@@ -152,7 +156,7 @@ export function createClient({ owner, repo, branch = 'main', token }) {
           return { ok: true, sha: commit.data.sha };
         }
         lastError = { ok: false, status: moved.status, message: (moved.data && moved.data.message) || 'Could not update the branch.' };
-        if (moved.status !== 409 && moved.status !== 422) return lastError;
+        if (moved.status !== 409 && moved.status !== 422 && moved.status < 500) return lastError;
       }
       return lastError || { ok: false, status: 500, message: 'The upload did not go through.' };
     },

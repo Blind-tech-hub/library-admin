@@ -1,7 +1,7 @@
 // Uploader page for the GitHub Pages build. It reads and writes the repo through
 // the GitHub API with the token the person saved in this browser.
-import { createClient, toBase64 } from './github.js';
-import { renderIndex, renderItem, renderCategory, slugify, fileName, formatSize, formatDate } from './render.js';
+import { createClient, toBase64 } from '../github.js';
+import { renderIndex, renderItem, renderCategory, slugify, fileName, formatSize, formatDate } from '../render.js';
 
 const TOKEN_KEY = 'csrLibraryToken';
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -29,8 +29,7 @@ let client = null;
 let items = [];
 let announced = {};
 
-// This page is its own site now. Public links point at the library site.
-let libraryBase = 'https://blind-tech-hub.github.io/csr-resource-library/';
+const siteRoot = window.location.pathname.replace(/admin\/?$/, '');
 
 function setStatus(el, text, kind, link) {
   el.textContent = text;
@@ -64,7 +63,7 @@ function newId() {
 }
 
 function publicHref(item) {
-  return `${libraryBase}item/${encodeURIComponent(item.id)}.html`;
+  return `${siteRoot}item/${encodeURIComponent(item.id)}.html`;
 }
 
 function categoriesOf(list) {
@@ -86,10 +85,9 @@ function pagesFor(list) {
 }
 
 async function loadConfig() {
-  const res = await fetch('config.json', { cache: 'no-store' });
+  const res = await fetch(`${siteRoot}config.json`, { cache: 'no-store' });
   if (!res.ok) throw new Error('config');
   config = await res.json();
-  if (config.libraryUrl) libraryBase = config.libraryUrl.endsWith('/') ? config.libraryUrl : `${config.libraryUrl}/`;
   client = createClient({ owner: config.owner, repo: config.repo, branch: config.branch || 'main', token: getToken() });
 }
 
@@ -269,13 +267,13 @@ async function upload() {
       return;
     }
 
+    form.reset();
     setBar(100);
     setStatus(statusEl, 'Upload finished. ', 'ok', {
       href: publicHref(item),
       text: `${title} is in the library`,
       after: '. GitHub rebuilds the public pages in about a minute, then the link works for everyone.',
     });
-    form.reset();
     items = next;
     renderRows(items);
   } catch (err) {
